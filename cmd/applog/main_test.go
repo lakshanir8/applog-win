@@ -2,7 +2,6 @@ package main
 
 import (
 	"testing"
-
 )
 
 func TestParseAcceptsOnlyFixedVocabulary(t *testing.T) {
