@@ -38,3 +38,22 @@ jobs:
           name: applog-windows
           path: applog.exe
           retention-days: 7
+  swift-golden:
+    # Runs the real Cadence-win AppLog.swift and proves parity/golden.txt is exactly what it prints.
+    runs-on: ubuntu-latest
+    container: swift:6.0
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Generate from the Swift original
+        run: cd parity/swift && swift run -c release Gen > /tmp/golden.new
+      - name: Compare with parity/golden.txt
+        run: |
+          if ! diff -u parity/golden.txt /tmp/golden.new > /tmp/golden.diff; then
+            echo "golden differs from the Swift output (first 40 diff lines):"; head -40 /tmp/golden.diff; exit 1
+          fi
+      - name: Publish generated golden on failure
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: golden-new
+          path: /tmp/golden.new
