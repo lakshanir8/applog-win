@@ -1,0 +1,14 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with: { go-version: '1.22' }
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o applog.exe ./cmd/applog
+      - uses: actions/upload-artifact@v4
+        with: { name: applog-windows, path: applog.exe }
