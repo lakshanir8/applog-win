@@ -22,9 +22,15 @@ func TestEventLogRoundTripOnWindows(t *testing.T) {
 		NewRecord(CatPresence, OpPresenceSample, OK(), 1), // debug: must not appear
 		NewRecord(CatHousekeeping, OpJobAgent, GaveUp(CodeAgentNotReady, 3), 40),
 	}
+	if err := report(src+"Probe", EventInformation, 1, 100, "probe"); err != nil {
+		t.Fatalf("write: %v", err)
+	}
 	for _, r := range recs {
 		s.Log(r)
 	}
+	dump, _ := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
+		"Get-WinEvent -LogName Application -MaxEvents 5 | Select-Object Id,ProviderName,LevelDisplayName | Format-Table | Out-String").CombinedOutput()
+	t.Logf("latest Application events:\n%s", dump)
 	script := fmt.Sprintf(`$e = Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='%s'} -ErrorAction SilentlyContinue |
   Sort-Object RecordId | ForEach-Object { [pscustomobject]@{ id=$_.Id; level=$_.LevelDisplayName; text=[string]$_.Properties[0].Value } }
 if ($e) { ConvertTo-Json -InputObject @($e) -Compress } else { '[]' }`, src)

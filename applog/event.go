@@ -60,7 +60,7 @@ func (s *EventLogSink) Log(r Record) {
 	if !ok {
 		return
 	}
-	report(s.Source, typ, cat, id, text)
+	_ = report(s.Source, typ, cat, id, text) // swallowed
 }
 
 // Multi fans a record out to several sinks.
