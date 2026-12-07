@@ -23,5 +23,14 @@
    the GitHub tags API.
 9. **Artifact upload does not gate CI.** The Lakinstinct account's artifact storage was full; the upload is
    `continue-on-error`. Tests are the gate.
-10. **Why not an `os.Logger` equivalent (ETW / Event Log).** Both need admin or a manifest install. The file is
-    what the Windows reference app already uses and what `cadence doctor` reads.
+10. **Event Log sink for `os.Logger`.** The Application event log is the Windows counterpart of the unified log.
+    It needs no admin to write: `RegisterEventSourceW` with a source name that is not registered files the
+    entry under Application, so a standard user can log. The cost is that Event Viewer shows Windows' "description
+    cannot be found" preamble around the string; registering a message file needs admin and is not done. The
+    entry carries one string, `<category> <message>`, built only from a `Record`, so it holds no free text.
+    Mapping (see doc 2): debug is not written (os.Logger keeps debug in memory only, the file sink drops it, and
+    a presence sample every half minute would flood a shared system log); info is Information; notice is Warning
+    (os.Logger persists notice by default); error is Error. The event ID is 100 plus the category's position, so
+    a filter by category works without a message file.
+11. **Both sinks, not either.** `System()` writes the file (the support "copy diagnostics" source, which a user can
+    read without Event Viewer) and the event log (central tools). A failure in one never stops the other.

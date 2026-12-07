@@ -17,6 +17,8 @@ number and milliseconds. Nothing else, so titles, notes and paths cannot reach t
 - Log file: `%LOCALAPPDATA%\CadenceWin\logs\app.log` (same folder rules as the Cadence-win `FileRoots`:
   `CADENCE_HOME` wins, `~` is expanded, fallback `<home>\AppData\Local`). One previous file `app.log.1` once
   the file reaches 1,000,000 bytes. Debug records (a presence sample under 250 ms) are not written.
+- Event Log: every record that `os.Logger` would persist also goes to the Windows Application event log, source
+  `CadenceWin` (info = Information, notice = Warning, error = Error; debug not written). No admin needed.
 - A failed write never breaks the caller.
 
 ## CLI

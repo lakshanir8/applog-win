@@ -115,13 +115,14 @@ type Stopwatch struct{ start time.Time }
 func NewStopwatch() Stopwatch   { return Stopwatch{time.Now()} }
 func (s Stopwatch) Millis() int { return int(time.Since(s.start).Milliseconds()) }
 
-// System is the default sink: the per-user app.log.
+// System is the default sink, the counterpart of AppLog.system: the per-user app.log and the Windows
+// Application event log (the Mac OSLogSink counterpart).
 func System() Sink {
 	f, err := DefaultFile()
 	if err != nil {
-		return discard{}
+		return NewEventLogSink()
 	}
-	return NewFileSink(f)
+	return Multi{NewFileSink(f), NewEventLogSink()}
 }
 
 type discard struct{}

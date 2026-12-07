@@ -26,6 +26,9 @@ mkdir -p applog cmd/applog parity/mac parity/swift/Sources/Gen docs .github/work
 ## 4.3 Write the library
 - `applog/record.go`: Category, Operation, Code lists (copied from the Swift enums in order), Level, Outcome,
   `Record.Level()` and `Record.Message()`, `NewRecord` clamp, store-failure mapping, `LogResult`.
+- `applog/event.go`, `event_windows.go`, `event_other.go`: `EventPayload` (pure level and text mapping),
+  `EventLogSink` (advapi32 `RegisterEventSourceW`, `ReportEventW`, `DeregisterEventSource` through `syscall`, no
+  dependencies), `Multi`.
 - `applog/sink.go`: `Roots`, `DataDir`, `DefaultFile`, `FileSink` (debug skipped, rollover at 1,000,000 bytes,
   failures swallowed), `Diagnostics`, `Stopwatch`, `System`.
 

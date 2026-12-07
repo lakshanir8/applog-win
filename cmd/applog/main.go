@@ -35,7 +35,7 @@ func main() {
 		if !ok {
 			die("invalid record: category, operation, outcome and code must be from the fixed lists")
 		}
-		applog.NewFileSink(f).Log(r)
+		applog.System().Log(r) // app.log and the Application event log
 	default:
 		die("unknown command")
 	}

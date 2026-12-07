@@ -13,9 +13,9 @@
 | `LogRecord.level` | `Record.Level()` | Same branch order. |
 | `LogRecord.message` | `Record.Message()` | `write.log ok 12ms`, `day.load failed code=busy 3ms`, `... retry code=busy attempt=1 0ms`, `... gave up code=x attempt=n Nms`. |
 | `protocol AppLogSink` | `interface Sink` | |
-| `OSLogSink` | none | macOS only. |
+| `OSLogSink` (os.Logger, subsystem + category, debug/info/notice/error) | `EventLogSink` + `EventPayload` | Windows Application event log. Source `CadenceWin` (= `AppLog.subsystem`), category = the record's category, string = `<category> <message>`. Level map: debug not written, info Information, notice Warning, error Error. Event ID = 100 + category index (store 100, writer 101, presence 102, housekeeping 103, ui 104), event category 1..5. |
 | `FileLogSink(file:maxBytes:)` | `FileSink` / `NewFileSink` | Same line, same 1,000,000 default, same rollover, same swallowing. |
-| `AppLog.system` | `System()` | Per-user file sink. |
+| `AppLog.system` | `System()` | `Multi{FileSink, EventLogSink}`: the file and the event log. `Multi` fans one record out to several sinks. |
 | `AppLog.subsystem`, `fallbackSubsystem` | none | Names the macOS unified-log subsystem only. |
 | `Stopwatch` (ContinuousClock) | `Stopwatch` (Go monotonic clock) | |
 | `AppLogSink.log(_:_:_ result:since:)` | `LogResult(sink, cat, op, err, watch)` | A `StoreFailure` is logged by kind; any other error is logged as `other`, its text never. |

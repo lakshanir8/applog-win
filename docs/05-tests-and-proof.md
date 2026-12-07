@@ -20,6 +20,9 @@
 | `TestParseAcceptsOnlyFixedVocabulary` (CLI) | Fixed words in, free text and wrong counts out. |
 | `TestVocabularyEqualsMacSource` | Parses `parity/mac/AppLog.swift` and compares the three enum lists, in order, and `slowMillis`. |
 | `TestMacAndWindowsReferenceShareTheRecordLogic` | The `LogRecord` block (level and message) and the enum blocks are textually identical between the Mac file and the Windows reference. |
+| `TestEventPayloadMapsLevelsAndText` | Level to event type, ID, category and text for each level, including `failed missing` (Information) and a presence sample (not written). |
+| `TestEventPayloadMatchesSwiftGolden` | For every record line in `golden.txt` (made by the real Swift): written exactly when the Swift level is not debug, type chosen by the Swift level, text equal to `<category> <Swift message>`. |
+| `TestEventLogRoundTripOnWindows` (Windows runner) | Writes through the real Event Log under a unique test source and reads it back with `Get-WinEvent`: IDs, levels and exact strings; the debug record is absent. |
 | `TestParityWithSwiftGolden` | The Go port prints `parity/golden.txt` byte for byte (4,768 lines). |
 
 ## 5.2 The parity proof
@@ -42,8 +45,19 @@ that user's own credentials, profile and a new environment, and checks: the log 
 `AppData\Local\CadenceWin\logs`, the file exists, diagnostics show the lines, and the process token has no high
 integrity level and no enabled Administrators group.
 
-## 5.4 Known limits
-- The Mac `os.Logger` sink is not ported (macOS only).
+## 5.4 Event Log proof on the runner
+- Go test above (`TestEventLogRoundTripOnWindows`): write 5 records, read 4 back, debug absent.
+- CI CLI smoke: `applog.exe log` as the runner writes to `CadenceWin`; `Get-WinEvent` finds Id 101/Information and
+  Id 100/Error with the exact strings; no free text appears.
+- Standard-user step: the freshly created Users-only account runs `applog.exe log housekeeping job.backup failed
+  denied 7`; the admin shell then finds Id 103/Error with `housekeeping job.backup failed code=denied 7ms`, so a
+  standard user can write the event log.
+
+## 5.5 Known limits
+- Event Viewer shows Windows' "description for Event ID cannot be found" text around the entry, because no message
+  file is registered (registering one needs admin).
+- The Event Log output cannot be run against the Swift original (os.Logger is macOS-only); it is tied to the Swift
+  output through the golden file instead (levels and messages), and read back from the real Event Log on Windows.
 - A Mac run of the Swift original is not part of CI (no macOS runner is used); the Mac file is covered by the
   textual comparison above and by the shared record logic with the Windows reference.
 - The "better than the Mac" parts are additive and do not change a Mac behaviour: the CLI, `Diagnostics`, the

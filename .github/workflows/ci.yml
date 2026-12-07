@@ -31,6 +31,14 @@ jobs:
           if ($d -notmatch "writer write.log ok 12ms") { throw "missing line" }
           if ($d -notmatch "store day.load failed code=busy 3ms") { throw "missing failure line" }
           if ($d -match "private") { throw "leak" }
+          Start-Sleep -Seconds 5
+          # Event Log: the CLI also wrote to the Application log (source CadenceWin); read it back.
+          $ev = Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='CadenceWin'} |
+            ForEach-Object { [pscustomobject]@{ Id=$_.Id; Level=$_.LevelDisplayName; Text=[string]$_.Properties[0].Value } }
+          $ev | Format-Table | Out-String | Write-Host
+          if (-not ($ev | Where-Object { $_.Id -eq 101 -and $_.Level -eq 'Information' -and $_.Text -eq 'writer write.log ok 12ms' })) { throw "info event missing" }
+          if (-not ($ev | Where-Object { $_.Id -eq 100 -and $_.Level -eq 'Error' -and $_.Text -eq 'store day.load failed code=busy 3ms' })) { throw "error event missing" }
+          if ($ev | Where-Object { $_.Text -match 'private' }) { throw "free text reached the event log" }
           exit 0
       - name: Run as a standard user (not admin, not elevated)
         shell: pwsh
@@ -49,6 +57,7 @@ jobs:
             '@echo off',
             'applog.exe log writer write.log ok 12',
             'applog.exe log store day.load failed busy 3',
+            'applog.exe log housekeeping job.backup failed denied 7',
             'applog.exe path > out.txt',
             'applog.exe diagnostics 10 > diag.txt',
             'whoami /groups > groups.txt'
@@ -63,7 +72,11 @@ jobs:
           if ((Get-Content "$pub\diag.txt" -Raw) -notmatch 'store day.load failed code=busy 3ms') { throw "diagnostics missing" }
           if ((Get-Content "$pub\groups.txt" -Raw) -match 'High Mandatory Level|S-1-16-12288') { throw "process was elevated" }
           if ((Get-Content "$pub\groups.txt" -Raw) -match 'S-1-5-32-544.*Enabled group') { throw "admin group enabled" }
-          Write-Host "standard user: log written under its own profile, not elevated"
+          Start-Sleep -Seconds 5
+          $std = Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='CadenceWin'} |
+            Where-Object { [string]$_.Properties[0].Value -eq 'housekeeping job.backup failed code=denied 7ms' }
+          if (-not $std -or $std.Id -ne 103 -or $std.LevelDisplayName -ne 'Error') { throw "standard user's event log entry missing" }
+          Write-Host "standard user: log written under its own profile, event log entry written, not elevated"
           exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true # account artifact storage can be full; tests are the gate

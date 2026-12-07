@@ -25,5 +25,6 @@ All inputs came from the Drive folder `Instinct - Work / cadence-win-tool-specs`
 ## Scope
 
 In: the AppLog behaviour above, Windows file location and permissions, a "copy diagnostics" read, a small CLI.
-Out: the presence pipeline and the live idle reader (`GetLastInputInfo`), which belong to a separate tool; the Mac
-`os.Logger` sink (no Windows equivalent is wanted: the file is the Windows system log of record).
+The Windows counterpart of the Mac `os.Logger` sink: the Application event log (source `CadenceWin`), written
+alongside the file.
+Out: the presence pipeline and the live idle reader (`GetLastInputInfo`), which belong to a separate tool.
