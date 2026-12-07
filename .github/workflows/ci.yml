@@ -144,3 +144,28 @@ jobs:
           $b = $out -replace "`r", ""
           if ($a -ne $b) { Write-Host "Swift on Windows differs from golden.txt"; (Compare-Object ($a -split "`n") ($b -split "`n") | Select-Object -First 20 | Out-String) | Write-Host; exit 1 }
           Write-Host "swift-on-windows output equals golden.txt"
+  swift-macos:
+    # The MAC AppLog.swift, verbatim, on a macOS runner: its output equals golden.txt (so the Windows port is proven
+    # against the Mac original, not only against the Windows reference), its StoreFailure mapping matches, and its
+    # real os.Logger entries read back through `log show` carry the same messages.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: Swift version
+        run: swift --version
+      - name: Build the Mac AppLog.swift
+        run: |
+          cp parity/mac/AppLog.swift parity/swift-mac/Sources/GenMac/AppLog.swift
+          cd parity/swift-mac && swift build -c release
+      - name: Run on macOS and compare with golden.txt
+        run: |
+          cd parity/swift-mac
+          export APPLOG_SUBSYSTEM="cadence.applog.parity.$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT"
+          echo "APPLOG_SUBSYSTEM=$APPLOG_SUBSYSTEM" >> "$GITHUB_ENV"
+          .build/release/GenMac > /tmp/mac.out 2> /tmp/mac.err
+          grep -E '^(categories|operations|codes|slowMillis|record|category) ' /tmp/mac.out > /tmp/mac.golden
+          grep -E '^(categories|operations|codes|slowMillis|record|category) ' ../golden.txt > /tmp/win.golden
+          diff -u /tmp/win.golden /tmp/mac.golden && echo "Mac AppLog.swift output equals golden.txt ($(wc -l < /tmp/mac.golden) lines)"
+          grep '^resultlog ' /tmp/mac.out | diff -u ../mac-extra.golden - && echo "StoreFailure mapping matches"
+      - name: os.Logger entries read back with log show
+        run: python3 parity/swift-mac/readback.py "$APPLOG_SUBSYSTEM" /tmp/mac.err

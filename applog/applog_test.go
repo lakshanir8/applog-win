@@ -228,3 +228,26 @@ func TestDiagnosticsMissingFileIsEmpty(t *testing.T) {
 		t.Fatal()
 	}
 }
+
+// Mirrors the Mac `AppLogSink.log(_:_:_ result:since:)` run on macOS (parity/mac-extra.golden, checked by the
+// swift-macos CI job): each store failure kind is logged by its word alone.
+func TestLogResultMatchesMacExtraGolden(t *testing.T) {
+	b, err := os.ReadFile("../parity/mac-extra.golden")
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &capture{}
+	for _, k := range []StoreFailureKind{KindMissing, KindBusy, KindNewerSchema, KindDenied, KindDiskFull, KindCorrupt, KindInvalid, KindOther} {
+		LogResult(c, CatStore, OpDayLoad, StoreFailure{k}, NewStopwatch())
+	}
+	LogResult(c, CatWriter, OpWriteLog, nil, NewStopwatch())
+	var got []string
+	for _, r := range c.got {
+		f := strings.Fields(r.Message())
+		got = append(got, "resultlog "+strings.Join(f[:len(f)-1], " "))
+	}
+	want := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if strings.Join(got, "\n") != strings.Join(want, "\n") {
+		t.Fatalf("got\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}

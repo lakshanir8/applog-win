@@ -1,0 +1,9 @@
+resultlog day.load failed code=missing
+resultlog day.load failed code=busy
+resultlog day.load failed code=newer_schema
+resultlog day.load failed code=denied
+resultlog day.load failed code=disk_full
+resultlog day.load failed code=corrupt
+resultlog day.load failed code=invalid
+resultlog day.load failed code=other
+resultlog write.log ok
