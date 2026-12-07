@@ -29,7 +29,7 @@ func TestEventLogRoundTripOnWindows(t *testing.T) {
 		s.Log(r)
 	}
 	dump, _ := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
-		"Get-WinEvent -LogName Application -MaxEvents 5 | Select-Object Id,ProviderName,LevelDisplayName | Format-Table | Out-String").CombinedOutput()
+		"Start-Sleep 3; Get-WinEvent -LogName Application -FilterXPath \"*[EventData[Data='probe']]\" -ErrorAction SilentlyContinue | Select-Object Id,ProviderName,LevelDisplayName,TimeCreated | Format-List | Out-String; 'any-log:'; Get-WinEvent -ListLog * -ErrorAction SilentlyContinue | Where-Object { $_.RecordCount -and $_.LogName -match 'Cadence|Application' } | Select-Object LogName,RecordCount | Format-Table | Out-String; reg query HKLM\\SYSTEM\\CurrentControlSet\\Services\\EventLog\\Application /s | Select-String -Pattern 'CadenceWinTest' | Out-String").CombinedOutput()
 	t.Logf("latest Application events:\n%s", dump)
 	script := fmt.Sprintf(`$e = Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='%s'} -ErrorAction SilentlyContinue |
   Sort-Object RecordId | ForEach-Object { [pscustomobject]@{ id=$_.Id; level=$_.LevelDisplayName; text=[string]$_.Properties[0].Value } }
