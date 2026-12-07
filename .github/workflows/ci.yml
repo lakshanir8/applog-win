@@ -54,7 +54,7 @@ jobs:
             'whoami /groups > groups.txt'
           ) | Set-Content -Encoding ascii "$pub\run.cmd"
           $cred = New-Object System.Management.Automation.PSCredential('.\applogtest', $sec)
-          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c run.cmd' -WorkingDirectory $pub -Credential $cred -LoadUserProfile -Wait -PassThru -WindowStyle Hidden
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c run.cmd' -WorkingDirectory $pub -Credential $cred -LoadUserProfile -UseNewEnvironment -Wait -PassThru -WindowStyle Hidden
           "exit: $($p.ExitCode)"
           Get-Content "$pub\out.txt", "$pub\diag.txt"
           $path = (Get-Content "$pub\out.txt" -Raw).Trim()
