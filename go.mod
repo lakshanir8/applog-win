@@ -1,3 +1,3 @@
-module github.com/Lakinstinct/cadence-applog-win
+module github.com/lakshanir8/applog-win
 
 go 1.22

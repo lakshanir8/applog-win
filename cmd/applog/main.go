@@ -7,7 +7,7 @@ import (
 	"os"
 	"strconv"
 
-	"github.com/Lakinstinct/cadence-applog-win/applog"
+	"github.com/lakshanir8/applog-win/applog"
 )
 
 func die(m string) { fmt.Fprintln(os.Stderr, m); os.Exit(2) }
