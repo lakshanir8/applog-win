@@ -18,8 +18,9 @@ jobs:
           .\applog.exe log store day.load failed busy 3
           .\applog.exe log writer "my private note" ok 1
           if ($LASTEXITCODE -ne 2) { throw "free text accepted" }
-          $d = .\applog.exe diagnostics 10
+          $d = (.\applog.exe diagnostics 10 | Out-String)
           if ($d -notmatch "writer write.log ok 12ms") { throw "missing line" }
           if ($d -match "private") { throw "leak" }
+          exit 0
       - uses: actions/upload-artifact@v4
         with: { name: applog-windows, path: applog.exe }
