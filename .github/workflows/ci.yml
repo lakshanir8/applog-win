@@ -57,3 +57,24 @@ jobs:
         with:
           name: golden-new
           path: /tmp/golden.new
+  swift-windows:
+    # The same Swift original, on a Windows runner: proves its real FileLogSink and levels there match golden.txt.
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: compnerd/gha-setup-swift@9ff1ee4c44888c5817fc14d1b257ac8cabb4935f # v0.5.1
+        with:
+          swift-version: swift-6.0.3-release
+          swift-build: 6.0.3-RELEASE
+      - name: Run the Swift original on Windows and compare
+        shell: pwsh
+        run: |
+          Set-Location parity/swift
+          swift build -c release
+          $out = & .build\release\Gen.exe
+          $out = ($out -join "`n") + "`n"
+          [IO.File]::WriteAllText("$PWD\golden.win", $out)
+          $a = (Get-Content -Raw ..\golden.txt) -replace "`r", ""
+          $b = $out -replace "`r", ""
+          if ($a -ne $b) { Write-Host "Swift on Windows differs from golden.txt"; (Compare-Object ($a -split "`n") ($b -split "`n") | Select-Object -First 20 | Out-String) | Write-Host; exit 1 }
+          Write-Host "swift-on-windows output equals golden.txt"
