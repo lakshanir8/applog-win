@@ -166,3 +166,60 @@ func (r Record) Message() string {
 	}
 	return string(r.Operation) + " " + how + " " + strconv.Itoa(r.Millis) + "ms"
 }
+
+// StoreFailureKind mirrors StoreFailure.Kind in the Cadence store port.
+type StoreFailureKind string
+
+const (
+	KindMissing     StoreFailureKind = "missing"
+	KindBusy        StoreFailureKind = "busy"
+	KindNewerSchema StoreFailureKind = "newerSchema"
+	KindDenied      StoreFailureKind = "denied"
+	KindDiskFull    StoreFailureKind = "diskFull"
+	KindCorrupt     StoreFailureKind = "corrupt"
+	KindInvalid     StoreFailureKind = "invalid"
+	KindOther       StoreFailureKind = "other"
+)
+
+// CodeFor maps a store failure kind onto its log word (Mac LogCode.init(_ kind:)).
+// An unknown kind becomes "other", never its own text.
+func CodeFor(k StoreFailureKind) Code {
+	switch k {
+	case KindMissing:
+		return CodeMissing
+	case KindBusy:
+		return CodeBusy
+	case KindNewerSchema:
+		return CodeNewerSchema
+	case KindDenied:
+		return CodeDenied
+	case KindDiskFull:
+		return CodeDiskFull
+	case KindCorrupt:
+		return CodeCorrupt
+	case KindInvalid:
+		return CodeInvalid
+	}
+	return CodeOther
+}
+
+// StoreFailure is an error that carries only a kind; its text is never logged.
+type StoreFailure struct{ Kind StoreFailureKind }
+
+func (f StoreFailure) Error() string { return "store failure: " + string(f.Kind) }
+
+// LogResult logs a result's outcome with the time since watch (Mac AppLogSink.log(_:_:_:since:)).
+// A nil err is ok. A StoreFailure is logged by its kind alone. Any other error is
+// logged as "other": its text can quote a title or a path, so it never reaches the log.
+func LogResult(s Sink, c Category, op Operation, err error, watch Stopwatch) {
+	o := OK()
+	if err != nil {
+		k := KindOther
+		var sf StoreFailure
+		if asStoreFailure(err, &sf) {
+			k = sf.Kind
+		}
+		o = Failed(CodeFor(k))
+	}
+	s.Log(NewRecord(c, op, o, watch.Millis()))
+}

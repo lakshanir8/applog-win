@@ -1,8 +1,11 @@
 package applog
 
 import (
+	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -111,11 +114,117 @@ func TestDiagnosticsTailAcrossRotation(t *testing.T) {
 	}
 }
 
-func TestDataDirIsPerUser(t *testing.T) {
-	t.Setenv("CADENCE_DATA_DIR", "")
-	t.Setenv("LOCALAPPDATA", filepath.Join("C", "Users", "u", "AppData", "Local"))
-	f, _ := DefaultFile()
-	if f != filepath.Join("C", "Users", "u", "AppData", "Local", "Cadence", "logs", "app.log") {
-		t.Fatal(f)
+func TestDataFolderMatchesWindowsFileRoots(t *testing.T) {
+	env := func(m map[string]string) func(string) string { return func(k string) string { return m[k] } }
+	home := filepath.Join("C:", "Users", "u")
+	if got := Roots(env(map[string]string{"LOCALAPPDATA": filepath.Join("L")}), home); got != filepath.Join("L", "CadenceWin") {
+		t.Fatal(got)
+	}
+	if got := Roots(env(nil), home); got != filepath.Join(home, "AppData", "Local", "CadenceWin") {
+		t.Fatal(got)
+	}
+	if got := Roots(env(map[string]string{"CADENCE_HOME": "~/x", "LOCALAPPDATA": "L"}), home); got != filepath.Join(home, "x") {
+		t.Fatal(got)
+	}
+	if got := Roots(env(map[string]string{"CADENCE_HOME": "~"}), home); got != home {
+		t.Fatal(got)
+	}
+	if got := Roots(env(map[string]string{"CADENCE_HOME": filepath.Join("D", "c")}), home); got != filepath.Join("D", "c") {
+		t.Fatal(got)
+	}
+}
+
+var lineShape = regexp.MustCompile(`^[a-z]+\.[A-Za-z]+ (ok|failed code=[a-z_]+|retry code=[a-z_]+ attempt=\d+|gave up code=[a-z_]+ attempt=\d+) \d+ms$`)
+
+// Mirrors AppLogTests.everyOperationAndOutcomeIsShapedLikeALogLine.
+func TestEveryOperationAndOutcomeIsShapedLikeALogLine(t *testing.T) {
+	for _, op := range Operations {
+		for _, code := range Codes {
+			for _, o := range []Outcome{OK(), Failed(code), Retry(code, 2), GaveUp(code, 3)} {
+				m := NewRecord(CatStore, op, o, 12).Message()
+				if !lineShape.MatchString(m) {
+					t.Fatalf("not shaped like a log line: %q", m)
+				}
+			}
+		}
+	}
+}
+
+// Mirrors AppLogTests.theFileSinkWritesOneShapedLinePerRecordAndKeepsNoFreeText.
+func TestFileSinkOneShapedLinePerRecord(t *testing.T) {
+	s := NewFileSink(filepath.Join(t.TempDir(), "logs", "app.log"))
+	s.Log(NewRecord(CatWriter, OpWriteLog, OK(), 12))
+	s.Log(NewRecord(CatStore, OpDayLoad, Failed(CodeBusy), 3))
+	s.Log(NewRecord(CatPresence, OpPresenceSample, OK(), 1))
+	b, _ := os.ReadFile(s.File)
+	lines := strings.Split(strings.TrimRight(string(b), "\n"), "\n")
+	if len(lines) != 2 {
+		t.Fatal(lines)
+	}
+	for _, l := range lines {
+		p := strings.SplitN(l, " ", 3)
+		if len(p) != 3 || !lineShape.MatchString(p[2]) {
+			t.Fatal(l)
+		}
+	}
+}
+
+// Mirrors AppLogTests.theFileRollsOverAtItsLimit (maxBytes 200, 20 records, size < 400).
+func TestFileRollsOverAtItsLimit(t *testing.T) {
+	s := NewFileSink(filepath.Join(t.TempDir(), "app.log"))
+	s.MaxBytes = 200
+	for i := 0; i < 20; i++ {
+		s.Log(NewRecord(CatWriter, OpWriteLog, OK(), 5))
+	}
+	if _, err := os.Stat(s.File + ".1"); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := os.Stat(s.File); st.Size() >= 400 {
+		t.Fatal(st.Size())
+	}
+}
+
+func TestStoreFailureKindsMapToWords(t *testing.T) {
+	want := map[StoreFailureKind]Code{KindMissing: CodeMissing, KindBusy: CodeBusy, KindNewerSchema: CodeNewerSchema,
+		KindDenied: CodeDenied, KindDiskFull: CodeDiskFull, KindCorrupt: CodeCorrupt, KindInvalid: CodeInvalid, KindOther: CodeOther}
+	for k, c := range want {
+		if CodeFor(k) != c {
+			t.Errorf("%s", k)
+		}
+	}
+	if CodeFor("anything my secret title") != CodeOther {
+		t.Fatal()
+	}
+}
+
+type capture struct{ got []Record }
+
+func (c *capture) Log(r Record) { c.got = append(c.got, r) }
+
+func TestLogResultNeverLogsErrorText(t *testing.T) {
+	c := &capture{}
+	w := NewStopwatch()
+	LogResult(c, CatStore, OpDayLoad, nil, w)
+	LogResult(c, CatStore, OpDayLoad, StoreFailure{KindBusy}, w)
+	LogResult(c, CatStore, OpDayLoad, fmt.Errorf("wrapped: %w", StoreFailure{KindDiskFull}), w)
+	LogResult(c, CatStore, OpDayLoad, errors.New(`open C:\Users\me\notes-secret.txt: denied`), w)
+	var m []string
+	for _, r := range c.got {
+		m = append(m, strings.Fields(r.Message())[1]+" "+strings.Fields(r.Message())[2])
+		if strings.Contains(r.Message(), "secret") || strings.Contains(r.Message(), "C:") {
+			t.Fatal(r.Message())
+		}
+	}
+	if got := strings.Join(m, "|"); !strings.HasPrefix(got, "ok") && !strings.Contains(got, "code=disk_full") {
+		t.Fatal(got)
+	}
+	if !strings.Contains(c.got[3].Message(), "code=other") || !strings.Contains(c.got[2].Message(), "code=disk_full") {
+		t.Fatal(c.got)
+	}
+}
+
+func TestDiagnosticsMissingFileIsEmpty(t *testing.T) {
+	if Diagnostics(filepath.Join(t.TempDir(), "none.log"), 5) != "" {
+		t.Fatal()
 	}
 }

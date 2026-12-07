@@ -15,21 +15,37 @@ type Sink interface{ Log(Record) }
 // DefaultMaxBytes matches the Windows reference FileLogSink (1 MB).
 const DefaultMaxBytes = 1_000_000
 
-// DataDir is the per-user data folder, the Windows twin of
-// ~/Library/Application Support/Cadence: %LOCALAPPDATA%\Cadence. No admin needed.
-// CADENCE_DATA_DIR overrides it.
+// DataFolderName is AppIdentity.dataFolderName in the Cadence-win source (ws/win-app).
+const DataFolderName = "CadenceWin"
+
+// Roots resolves the home folder like FileRoots.resolve on Windows (SPEC 7.4):
+// CADENCE_HOME when set (a leading ~ means the user's home), otherwise
+// %LOCALAPPDATA%\CadenceWin, falling back to <home>\AppData\Local when LOCALAPPDATA
+// is empty. Pure: pass the environment and the user's home.
+func Roots(env func(string) string, userHome string) string {
+	if e := env("CADENCE_HOME"); e != "" {
+		switch {
+		case e == "~":
+			return filepath.Clean(userHome)
+		case strings.HasPrefix(e, "~/") || strings.HasPrefix(e, `~\`):
+			return filepath.Join(userHome, e[2:])
+		}
+		return filepath.Clean(e)
+	}
+	local := env("LOCALAPPDATA")
+	if local == "" {
+		local = filepath.Join(userHome, "AppData", "Local")
+	}
+	return filepath.Join(local, DataFolderName)
+}
+
+// DataDir is the per-user data folder. No admin needed.
 func DataDir() (string, error) {
-	if d := os.Getenv("CADENCE_DATA_DIR"); d != "" {
-		return d, nil
-	}
-	if d := os.Getenv("LOCALAPPDATA"); d != "" {
-		return filepath.Join(d, "Cadence"), nil
-	}
 	h, err := os.UserHomeDir()
 	if err != nil {
 		return "", err
 	}
-	return filepath.Join(h, ".cadence"), nil
+	return Roots(os.Getenv, h), nil
 }
 
 // DefaultFile is <data folder>\logs\app.log.
@@ -111,3 +127,18 @@ func System() Sink {
 type discard struct{}
 
 func (discard) Log(Record) {}
+
+func asStoreFailure(err error, out *StoreFailure) bool {
+	for err != nil {
+		if sf, ok := err.(StoreFailure); ok {
+			*out = sf
+			return true
+		}
+		u, ok := err.(interface{ Unwrap() error })
+		if !ok {
+			return false
+		}
+		err = u.Unwrap()
+	}
+	return false
+}
