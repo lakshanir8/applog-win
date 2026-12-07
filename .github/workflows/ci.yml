@@ -32,6 +32,39 @@ jobs:
           if ($d -notmatch "store day.load failed code=busy 3ms") { throw "missing failure line" }
           if ($d -match "private") { throw "leak" }
           exit 0
+      - name: Run as a standard user (not admin, not elevated)
+        shell: pwsh
+        run: |
+          $pw = "Aa1!" + [guid]::NewGuid().ToString('N')
+          $sec = ConvertTo-SecureString $pw -AsPlainText -Force
+          New-LocalUser -Name applogtest -Password $sec -AccountNeverExpires | Out-Null
+          Add-LocalGroupMember -Group Users -Member applogtest
+          $isAdmin = (Get-LocalGroupMember -Group Administrators | Where-Object { $_.Name -like '*applogtest' })
+          if ($isAdmin) { throw "test user is an administrator" }
+          $pub = 'C:\Users\Public\applogtest'
+          New-Item -ItemType Directory -Force -Path $pub | Out-Null
+          Copy-Item applog.exe "$pub\applog.exe"
+          icacls $pub /grant "applogtest:(OI)(CI)F" | Out-Null
+          @(
+            '@echo off',
+            'applog.exe log writer write.log ok 12',
+            'applog.exe log store day.load failed busy 3',
+            'applog.exe path > out.txt',
+            'applog.exe diagnostics 10 > diag.txt',
+            'whoami /groups > groups.txt'
+          ) | Set-Content -Encoding ascii "$pub\run.cmd"
+          $cred = New-Object System.Management.Automation.PSCredential('.\applogtest', $sec)
+          $p = Start-Process -FilePath cmd.exe -ArgumentList '/c run.cmd' -WorkingDirectory $pub -Credential $cred -LoadUserProfile -Wait -PassThru -WindowStyle Hidden
+          "exit: $($p.ExitCode)"
+          Get-Content "$pub\out.txt", "$pub\diag.txt"
+          $path = (Get-Content "$pub\out.txt" -Raw).Trim()
+          if ($path -notlike 'C:\Users\applogtest*\AppData\Local\CadenceWin\logs\app.log') { throw "unexpected log path: $path" }
+          if (-not (Test-Path $path)) { throw "log not written by the standard user" }
+          if ((Get-Content "$pub\diag.txt" -Raw) -notmatch 'store day.load failed code=busy 3ms') { throw "diagnostics missing" }
+          if ((Get-Content "$pub\groups.txt" -Raw) -match 'High Mandatory Level|S-1-16-12288') { throw "process was elevated" }
+          if ((Get-Content "$pub\groups.txt" -Raw) -match 'S-1-5-32-544.*Enabled group') { throw "admin group enabled" }
+          Write-Host "standard user: log written under its own profile, not elevated"
+          exit 0
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         continue-on-error: true # account artifact storage can be full; tests are the gate
         with:
