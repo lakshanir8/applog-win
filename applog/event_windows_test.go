@@ -31,8 +31,11 @@ func TestEventLogRoundTripOnWindows(t *testing.T) {
 	dump, _ := exec.Command("powershell.exe", "-NoProfile", "-NonInteractive", "-Command",
 		"Start-Sleep 3; Get-WinEvent -LogName Application -MaxEvents 400 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -like 'CadenceWinTest*' } | ForEach-Object { '{0}|{1}|{2}|{3}|{4}' -f $_.Id,$_.ProviderName,$_.Level,$_.Properties.Count,($_.Properties | ForEach-Object { $_.Value }) } | Out-String").CombinedOutput()
 	t.Logf("latest Application events:\n%s", dump)
-	script := fmt.Sprintf(`$e = Get-WinEvent -FilterHashtable @{LogName='Application'; ProviderName='%s'} -ErrorAction SilentlyContinue |
-  Sort-Object RecordId | ForEach-Object { [pscustomobject]@{ id=$_.Id; level=$_.LevelDisplayName; text=[string]$_.Properties[0].Value } }
+	// FilterHashtable ProviderName does not match a source with no registered message file, so filter after reading.
+	// LevelDisplayName is empty for the same reason, so the numeric Level (2 error, 3 warning, 4 information) is mapped.
+	script := fmt.Sprintf(`$names = @{2='Error'; 3='Warning'; 4='Information'}
+$e = Get-WinEvent -LogName Application -MaxEvents 3000 -ErrorAction SilentlyContinue | Where-Object { $_.ProviderName -eq '%s' } |
+  Sort-Object RecordId | ForEach-Object { [pscustomobject]@{ id=$_.Id; level=$names[[int]$_.Level]; text=[string]$_.Properties[0].Value } }
 if ($e) { ConvertTo-Json -InputObject @($e) -Compress } else { '[]' }`, src)
 	type ev struct {
 		ID    int    `json:"id"`
