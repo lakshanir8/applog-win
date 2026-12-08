@@ -64,6 +64,9 @@ Actions are pinned to commit SHAs. Jobs:
 - `swift-windows` (windows-latest): installs Swift with `winget install Swift.Toolchain`, builds with
   `-Xcc -D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH` (the recipe Cadence-win's own CI uses) and checks that the
   Swift original run on Windows also equals `golden.txt`.
+- `swift-macos` (macos-latest): copies the verbatim Mac `AppLog.swift` into `parity/swift-mac` (platform macOS 13, a
+  stub `CadenceCore.StoreFailure`), builds and runs it, diffs its output with `golden.txt`, checks the StoreFailure
+  mapping, and reads the real os.Logger entries back with `log show`.
 
 ## 4.9 Problems met and fixes
 | Problem | Cause | Fix |
