@@ -5,6 +5,7 @@ import PackageDescription
 // one thing it imports from Cadence: CadenceCore.StoreFailure.
 let package = Package(
     name: "GenMac",
+    platforms: [.macOS(.v13)],
     targets: [
         .target(name: "CadenceCore", path: "Sources/CadenceCore"),
         .executableTarget(name: "GenMac", dependencies: ["CadenceCore"], path: "Sources/GenMac"),
